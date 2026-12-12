@@ -94,7 +94,7 @@ event-ticket-booking/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/pawan0171/event-ticket-booking.gitcd event-ticket-booking
+git clone https://github.com/pawan0171/event-ticket-booking.git
 ```
 
 ### 2. Backend setup
