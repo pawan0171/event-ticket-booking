@@ -1,6 +1,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
+import {
+  CalendarDays,
+  MapPin,
+  Ticket,
+  Plus,
+  Pencil,
+  Trash2,
+  Users,
+  X,
+  LayoutDashboard
+} from "lucide-react";
 import api from "../services/api";
 import type { Event } from "../types/event";
 import { useAuth } from "../context/AuthContext";
@@ -41,6 +52,7 @@ function Admin() {
     try {
       const response = await api.get<{ events: Event[] }>("/events");
       setEvents(response.data.events);
+      setError("");
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         setError(err.response?.data?.message || "Could not load events");
@@ -65,24 +77,32 @@ function Admin() {
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setForm({
-      ...form,
+    setForm((previous) => ({
+      ...previous,
       [e.target.name]: e.target.value
-    });
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setMessage("");
     setError("");
-    setLoading(true);
+
+    const parsedDate = new Date(form.dateTime);
+
+    if (!form.dateTime || Number.isNaN(parsedDate.getTime())) {
+      setError("Please enter a valid event date and time.");
+      return;
+    }
 
     const payload = {
       ...form,
       ticketPrice: Number(form.ticketPrice),
       availableSeats: Number(form.availableSeats),
-      dateTime: new Date(form.dateTime).toISOString()
+      dateTime: parsedDate.toISOString()
     };
+
+    setLoading(true);
 
     try {
       if (editingId) {
@@ -109,6 +129,9 @@ function Admin() {
 
   const handleEdit = (event: Event) => {
     setEditingId(event._id);
+    setMessage("");
+    setError("");
+
     setForm({
       eventCode: event.eventCode,
       name: event.name,
@@ -127,6 +150,9 @@ function Admin() {
       return;
     }
 
+    setMessage("");
+    setError("");
+
     try {
       await api.delete(`/events/${eventId}`);
       setMessage("Event deleted successfully!");
@@ -143,6 +169,9 @@ function Admin() {
   const handleAddSeats = async (eventId: string) => {
     const seats = Number(seatValues[eventId]);
 
+    setMessage("");
+    setError("");
+
     if (!Number.isInteger(seats) || seats < 1) {
       setError("Enter a positive whole number of seats.");
       return;
@@ -151,7 +180,10 @@ function Admin() {
     try {
       await api.post(`/events/${eventId}/add-seats`, { seats });
       setMessage("Seats added successfully!");
-      setSeatValues((previous) => ({ ...previous, [eventId]: "" }));
+      setSeatValues((previous) => ({
+        ...previous,
+        [eventId]: ""
+      }));
       await fetchEvents();
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
@@ -165,29 +197,89 @@ function Admin() {
   const cancelEdit = () => {
     setEditingId(null);
     setForm(emptyForm);
+    setMessage("");
+    setError("");
   };
 
+  const totalSeats = events.reduce(
+    (total, event) => total + event.availableSeats,
+    0
+  );
+
   return (
-    <main className="admin-container">
-      <header className="admin-header">
+    <main className="admin-dashboard">
+
+      <section className="admin-welcome">
         <div>
+          <span className="admin-eyebrow">
+            <LayoutDashboard size={15} /> ADMINISTRATION
+          </span>
           <h1>Admin Dashboard</h1>
-          <p>Manage your events and ticket availability.</p>
+          <p>Manage your events, monitor ticket availability, and keep everything organised.</p>
         </div>
-        <Link to="/events">View Events</Link>
-      </header>
+
+        <Link to="/events" className="admin-view-link">
+          Explore Events →
+        </Link>
+      </section>
+
+      <section className="admin-stats">
+        <article className="admin-stat-card">
+          <div className="stat-icon"><CalendarDays /></div>
+          <div>
+            <span>Total Events</span>
+            <strong>{events.length}</strong>
+          </div>
+        </article>
+
+        <article className="admin-stat-card">
+          <div className="stat-icon"><Ticket /></div>
+          <div>
+            <span>Available Tickets</span>
+            <strong>{totalSeats.toLocaleString("en-IN")}</strong>
+          </div>
+        </article>
+
+        <article className="admin-stat-card">
+          <div className="stat-icon"><Users /></div>
+          <div>
+            <span>Event Categories</span>
+            <strong>{new Set(events.map((event) => event.category)).size}</strong>
+          </div>
+        </article>
+      </section>
+
+      {(message || error) && (
+        <div className={error ? "admin-alert error-alert" : "admin-alert success-alert"}>
+          <span>{error || message}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setMessage("");
+              setError("");
+            }}
+            aria-label="Dismiss notification"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <section className="admin-form-card">
-        <h2>{editingId ? "Edit Event" : "Create New Event"}</h2>
-
-        {message && <p className="notice">{message}</p>}
-        {error && <p className="error">{error}</p>}
+        <div className="admin-section-heading">
+          <div className="admin-heading-icon"><Plus size={20} /></div>
+          <div>
+            <h2>{editingId ? "Edit Event" : "Create New Event"}</h2>
+            <p>{editingId ? "Update the event information below." : "Fill in the details to publish a new event."}</p>
+          </div>
+        </div>
 
         <form onSubmit={handleSubmit} className="admin-form">
           <label>
             Event Code
             <input
               name="eventCode"
+              placeholder="e.g. EVT001"
               value={form.eventCode}
               onChange={handleChange}
               required
@@ -198,6 +290,7 @@ function Admin() {
             Event Name
             <input
               name="name"
+              placeholder="Enter event name"
               value={form.name}
               onChange={handleChange}
               required
@@ -208,6 +301,7 @@ function Admin() {
             Venue
             <input
               name="venue"
+              placeholder="Enter venue"
               value={form.venue}
               onChange={handleChange}
               required
@@ -218,6 +312,7 @@ function Admin() {
             Category
             <input
               name="category"
+              placeholder="e.g. Music, Sports"
               value={form.category}
               onChange={handleChange}
               required
@@ -242,6 +337,7 @@ function Admin() {
               name="ticketPrice"
               min="0"
               step="0.01"
+              placeholder="0"
               value={form.ticketPrice}
               onChange={handleChange}
               required
@@ -255,6 +351,7 @@ function Admin() {
               name="availableSeats"
               min="0"
               step="1"
+              placeholder="e.g. 100"
               value={form.availableSeats}
               onChange={handleChange}
               required
@@ -271,8 +368,12 @@ function Admin() {
             </button>
 
             {editingId && (
-              <button type="button" className="secondary-button" onClick={cancelEdit}>
-                Cancel Edit
+              <button
+                type="button"
+                className="admin-cancel-edit"
+                onClick={cancelEdit}
+              >
+                <X size={16} /> Cancel Edit
               </button>
             )}
           </div>
@@ -280,54 +381,96 @@ function Admin() {
       </section>
 
       <section className="admin-events-section">
-        <h2>Manage Events</h2>
+        <div className="admin-section-heading manage-heading">
+          <div>
+            <span className="admin-eyebrow">YOUR COLLECTION</span>
+            <h2>Manage Events</h2>
+            <p>Update event details and manage ticket availability.</p>
+          </div>
+          <span className="admin-event-count">{events.length} events</span>
+        </div>
 
         {events.length === 0 ? (
-          <p>No events have been created yet.</p>
+          <div className="admin-empty">
+            <CalendarDays size={35} />
+            <h3>No events yet</h3>
+            <p>Create your first event using the form above.</p>
+          </div>
         ) : (
-          <div className="admin-event-list">
+          <div className="admin-event-grid">
             {events.map((event) => (
               <article className="admin-event-card" key={event._id}>
-                <h3>{event.name}</h3>
-                <p>Code: {event.eventCode}</p>
-                <p>Venue: {event.venue}</p>
-                <p>Available seats: {event.availableSeats}</p>
+                <div className="admin-event-card-top">
+                  <span className="event-category">{event.category}</span>
+                  <span className="admin-event-code">{event.eventCode}</span>
+                </div>
 
-                <div className="admin-actions">
-                  <button type="button" onClick={() => handleEdit(event)}>
-                    Edit
+                <h3>{event.name}</h3>
+
+                <div className="admin-event-details">
+                  <p>
+                    <MapPin size={16} />
+                    {event.venue}
+                  </p>
+                  <p>
+                    <CalendarDays size={16} />
+                    {new Date(event.dateTime).toLocaleString()}
+                  </p>
+                </div>
+
+                <div className="admin-event-summary">
+                  <div>
+                    <span>Ticket price</span>
+                    <strong>₹{event.ticketPrice.toLocaleString("en-IN")}</strong>
+                  </div>
+                  <div>
+                    <span>Available seats</span>
+                    <strong>{event.availableSeats}</strong>
+                  </div>
+                </div>
+
+                <div className="admin-event-actions">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(event)}
+                  >
+                    <Pencil size={15} /> Edit
                   </button>
 
                   <button
                     type="button"
-                    className="delete-button"
+                    className="admin-delete-button"
                     onClick={() => void handleDelete(event._id)}
                   >
-                    Delete
+                    <Trash2 size={15} /> Delete
                   </button>
                 </div>
 
-                <div className="add-seats">
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    placeholder="Number of seats"
-                    value={seatValues[event._id] || ""}
-                    onChange={(e) =>
-                      setSeatValues((previous) => ({
-                        ...previous,
-                        [event._id]: e.target.value
-                      }))
-                    }
-                  />
+                <div className="admin-add-seats">
+                  <label htmlFor={`seats-${event._id}`}>Add more tickets</label>
+                  <div>
+                    <input
+                      id={`seats-${event._id}`}
+                      type="number"
+                      min="1"
+                      step="1"
+                      placeholder="Number of seats"
+                      value={seatValues[event._id] || ""}
+                      onChange={(e) =>
+                        setSeatValues((previous) => ({
+                          ...previous,
+                          [event._id]: e.target.value
+                        }))
+                      }
+                    />
 
-                  <button
-                    type="button"
-                    onClick={() => void handleAddSeats(event._id)}
-                  >
-                    Add Seats
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleAddSeats(event._id)}
+                    >
+                      <Plus size={16} /> Add Seats
+                    </button>
+                  </div>
                 </div>
               </article>
             ))}
